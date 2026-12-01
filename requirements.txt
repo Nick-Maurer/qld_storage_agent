@@ -3,3 +3,4 @@ pandas>=2.0
 pyarrow
 cvxpy
 pytest
+torch

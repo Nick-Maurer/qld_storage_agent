@@ -11,6 +11,8 @@ storage_agent/
   battery.py     power/energy limits and SoC update
   market.py      price-taker clearing of a BidPacket against the realized price
   forecast/      Forecaster interface + baselines (persistence, seasonal naive, weekly profile, oracle)
+  forecast/gru/  GRU forecaster: shared features, model, offline training, harness wrapper
+  registry.py    versioned model store in models/<name>/<version>/, deployed version in LATEST
   bidding/       Bidder interface + placeholders (threshold, idle)
   agent.py       StorageAgent = forecaster -> bidder -> validated BidPacket
   simulation.py  rolling-horizon harness; saves results.parquet, summary.json, config.json
@@ -30,3 +32,25 @@ interval: price, revenue, SoC, cleared charge/discharge MW and the bid packet (f
 
 To add a strategy, subclass `bidding.base.Bidder` (or `forecast.base.Forecaster`) and register it
 in `scripts/run_simulation.py`.
+
+### GRU forecaster: train offline, deploy to the harness
+
+The GRU from `gated_recurrent_unit_forecasting.ipynb` is trained outside the harness and
+saved as a versioned model. The harness loads whichever version is deployed.
+
+```
+python scripts/train_gru.py                          # train, save a new version, deploy it as LATEST
+python scripts/train_gru.py --val-start "2024-01-01 00:30" --patience 5 \
+    --hidden-size 128 --no-promote --tag h128        # tuning run: save without deploying
+python scripts/models.py list                        # versions with val/test MAE (* = deployed)
+python scripts/models.py promote gru <version>       # deploy a version
+python scripts/run_simulation.py --forecaster gru    # simulate with the deployed version
+```
+
+From a notebook, use `storage_agent.forecast.gru`: `train_gru(data, GRUConfig(...))` returns
+the model plus metrics, and `save_trained(trained, promote=True)` deploys it.
+
+- Tune on a validation window (`val_start`) inside the training years. The FY24-25 test
+  metrics are only reported, so don't use them to choose models.
+- The harness refuses a model trained on data after its training window ends (no leakage).
+- The GRU forecasts at most 48 intervals ahead, so longer horizon requests are cut to 48.

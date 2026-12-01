@@ -3,6 +3,8 @@
 Usage:
     python scripts/run_simulation.py --forecaster seasonal_naive --bidder threshold
     python scripts/run_simulation.py --forecaster oracle --start "2024-07-01 00:30" --end "2024-07-08 00:00"
+    python scripts/run_simulation.py --forecaster gru                    # deployed (LATEST) GRU
+    python scripts/run_simulation.py --forecaster gru --model-version 20261125T160000Z
 """
 
 from __future__ import annotations
@@ -23,12 +25,20 @@ from storage_agent.forecast import (Oracle, Persistence, SeasonalNaive,  # noqa:
                                     WeeklyProfile)
 from storage_agent.simulation import Simulator  # noqa: E402
 
+
+
+def _gru(data, args):
+    from storage_agent.forecast.gru import GRUForecaster  # needs torch; import only when used
+    return GRUForecaster.from_registry(args.model_version)
+
+
 FORECASTERS = {
-    "persistence": lambda data: Persistence(),
-    "seasonal_naive": lambda data: SeasonalNaive(lag=48),
-    "seasonal_naive_week": lambda data: SeasonalNaive(lag=336),
-    "weekly_profile": lambda data: WeeklyProfile(n_weeks=4),
-    "oracle": lambda data: Oracle(data["price"]),
+    "persistence": lambda data, args: Persistence(),
+    "seasonal_naive": lambda data, args: SeasonalNaive(lag=48),
+    "seasonal_naive_week": lambda data, args: SeasonalNaive(lag=336),
+    "weekly_profile": lambda data, args: WeeklyProfile(n_weeks=4),
+    "oracle": lambda data, args: Oracle(data["price"]),
+    "gru": _gru,
 }
 
 BIDDERS = {
@@ -43,7 +53,9 @@ def main(argv=None):
     p.add_argument("--bidder", choices=BIDDERS, default="threshold")
     p.add_argument("--start", help="first sim interval (period-ending), default FY24-25 start")
     p.add_argument("--end", help="last sim interval (period-ending, inclusive)")
-    p.add_argument("--horizon", type=int, default=96)
+    p.add_argument("--horizon", type=int, default=96,
+                   help="forecast horizon; capped at the forecaster's maximum (GRU: 48)")
+    p.add_argument("--model-version", help="GRU registry version (default: the deployed LATEST)")
     p.add_argument("--run-name")
     p.add_argument("--save-forecasts", action="store_true")
     args = p.parse_args(argv)
@@ -58,7 +70,8 @@ def main(argv=None):
         sim_cfg.sim_end = args.end
 
     battery = BatteryConfig()
-    agent = StorageAgent(FORECASTERS[args.forecaster](data), BIDDERS[args.bidder](), horizon=args.horizon)
+    agent = StorageAgent(FORECASTERS[args.forecaster](data, args), BIDDERS[args.bidder](),
+                         horizon=args.horizon)
     sim = Simulator(agent, data, battery, sim_cfg)
     results = sim.run()
     out = sim.save(results)
