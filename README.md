@@ -14,6 +14,9 @@ storage_agent/
   forecast/gru/  GRU forecaster: shared features, model, offline training, harness wrapper
   registry.py    versioned model store in models/<name>/<version>/, deployed version in LATEST
   bidding/       Bidder interface + placeholders (threshold, idle)
+                 value_bidder.py  value-to-go bidder: p^d, p^c from V_{t+1} differences
+                 value_milp.py    the document's linearised MILP for V_{t+1}(s)
+                 value_dp.py      exact DP for the same V (same optimum, ~1000x faster)
   agent.py       StorageAgent = forecaster -> bidder -> validated BidPacket
   simulation.py  rolling-horizon harness; saves results.parquet, summary.json, config.json
 ```
@@ -25,6 +28,11 @@ pip install -r requirements.txt
 python scripts/run_simulation.py --forecaster seasonal_naive --bidder threshold
 python -m pytest tests
 ```
+
+Value-to-go bidder (discrete actions, full-power quantities): `--bidder value_dp` for full
+runs (~30 s/year), `--bidder value_gurobi` to solve the document's MILP with Gurobi
+(~15 ms per solve, 3 solves per interval; needs `pip install gurobipy` and a license), or
+`--bidder value_milp` for the same MILP with scipy's HiGHS (~0.1-1 s per solve).
 
 Results go to `outputs/<forecaster>__<bidder>/`. Each row of `results.parquet` is one 30-min
 interval: price, revenue, SoC, cleared charge/discharge MW and the bid packet (flattened into

@@ -4,6 +4,7 @@ Usage:
     python scripts/run_simulation.py --forecaster seasonal_naive --bidder threshold
     python scripts/run_simulation.py --forecaster oracle --start "2024-07-01 00:30" --end "2024-07-08 00:00"
     python scripts/run_simulation.py --forecaster gru                    # deployed (LATEST) GRU
+    python scripts/run_simulation.py --forecaster gru --bidder value_dp
     python scripts/run_simulation.py --forecaster gru --model-version 20261125T160000Z
 """
 
@@ -18,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from storage_agent.agent import StorageAgent  # noqa: E402
-from storage_agent.bidding import IdleBidder, ThresholdBidder  # noqa: E402
+from storage_agent.bidding import IdleBidder, ThresholdBidder, ValueToGoBidder  # noqa: E402
 from storage_agent.config import BatteryConfig, SimConfig  # noqa: E402
 from storage_agent.data import load_market_data  # noqa: E402
 from storage_agent.forecast import (Oracle, Persistence, SeasonalNaive,  # noqa: E402
@@ -44,6 +45,9 @@ FORECASTERS = {
 BIDDERS = {
     "threshold": ThresholdBidder,
     "idle": IdleBidder,
+    "value_milp": lambda: ValueToGoBidder(backend="milp"),  # document's MILP, HiGHS (~0.1-1 s/solve)
+    "value_gurobi": lambda: ValueToGoBidder(backend="milp", solver="gurobi"),  # same MILP (~15 ms)
+    "value_dp": lambda: ValueToGoBidder(backend="dp"),      # same optimum, exact DP (~2 ms)
 }
 
 
