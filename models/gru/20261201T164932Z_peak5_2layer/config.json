@@ -1,8 +1,8 @@
 {
   "model": "gru",
-  "version": "20261125T210811Z",
-  "created_at": "2026-11-25T21:08:11.387816+00:00",
-  "git_commit": "39a42ffe0d95fa73755439d0ced478d3c08d0313",
+  "version": "20261201T164932Z_peak5_2layer",
+  "created_at": "2026-12-01T16:49:32.878431+00:00",
+  "git_commit": "1c16ee5c99e6ffe7969c6c67b0a1aa2209be6d6f",
   "torch_version": "2.15.0",
   "python_version": "3.12.9",
   "trained_through": "2024-07-01 00:00:00",
@@ -21,14 +21,16 @@
     "epochs": 30,
     "batch_size": 64,
     "seed": 42,
-    "patience": null,
+    "patience": 5,
+    "peak_weight": 5.0,
+    "peak_quantile": 0.9,
     "device": "cpu",
     "train_start": "2022-07-01 00:30",
     "train_end": "2024-07-01 00:00",
-    "val_start": null,
+    "val_start": "2024-01-01 00:30",
     "test_start": "2024-07-01 00:30",
     "test_end": "2025-07-01 00:00",
-    "notes": "notebook settings, FY22-24 train"
+    "notes": ""
   },
   "feature_spec": {
     "lags": [
@@ -71,16 +73,16 @@
   ],
   "scaler": {
     "mean": {
-      "price": 116.34607332991337,
-      "demand": 6083.055166153671,
-      "wind": 287.5157126937985,
-      "solar": 685.360345502736
+      "price": 118.6679647996357,
+      "demand": 5957.450184805707,
+      "wind": 277.93425307377055,
+      "solar": 682.5909831132362
     },
     "scale": {
-      "price": 280.0926488654242,
-      "demand": 1066.3250657465035,
-      "wind": 181.22158677779765,
-      "solar": 847.9505402110793
+      "price": 256.9280036291541,
+      "demand": 1028.4720201374505,
+      "wind": 176.56179302233184,
+      "solar": 843.8701940809659
     }
   }
 }

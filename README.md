@@ -48,11 +48,13 @@ saved as a versioned model. The harness loads whichever version is deployed.
 
 ```
 python scripts/train_gru.py                          # train, save a new version, deploy it as LATEST
+python scripts/train_gru.py --peak-weight 5 --val-start "2024-01-01 00:30" --patience 5 \
+    --tag peak5_2layer                               # recipe of the deployed model
 python scripts/train_gru.py --val-start "2024-01-01 00:30" --patience 5 \
     --hidden-size 128 --no-promote --tag h128        # tuning run: save without deploying
 python scripts/models.py list                        # versions with val/test MAE (* = deployed)
 python scripts/models.py promote gru <version>       # deploy a version
-python scripts/run_simulation.py --forecaster gru    # simulate with the deployed version
+python scripts/run_simulation.py                     # simulate the deployed GRU with value_dp (defaults)
 ```
 
 From a notebook, use `storage_agent.forecast.gru`: `train_gru(data, GRUConfig(...))` returns

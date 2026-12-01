@@ -1,11 +1,10 @@
 """Run a storage bidding simulation and save the results.
 
 Usage:
+    python scripts/run_simulation.py                       # defaults: deployed (LATEST) GRU + value_dp
     python scripts/run_simulation.py --forecaster seasonal_naive --bidder threshold
     python scripts/run_simulation.py --forecaster oracle --start "2024-07-01 00:30" --end "2024-07-08 00:00"
-    python scripts/run_simulation.py --forecaster gru                    # deployed (LATEST) GRU
-    python scripts/run_simulation.py --forecaster gru --bidder value_dp
-    python scripts/run_simulation.py --forecaster gru --model-version 20261125T160000Z
+    python scripts/run_simulation.py --model-version 20261125T160000Z
 """
 
 from __future__ import annotations
@@ -53,8 +52,8 @@ BIDDERS = {
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--forecaster", choices=FORECASTERS, default="seasonal_naive")
-    p.add_argument("--bidder", choices=BIDDERS, default="threshold")
+    p.add_argument("--forecaster", choices=FORECASTERS, default="gru")
+    p.add_argument("--bidder", choices=BIDDERS, default="value_dp")
     p.add_argument("--start", help="first sim interval (period-ending), default FY24-25 start")
     p.add_argument("--end", help="last sim interval (period-ending, inclusive)")
     p.add_argument("--horizon", type=int, default=96,
