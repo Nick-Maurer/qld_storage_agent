@@ -159,3 +159,24 @@ def test_harness_rejects_model_trained_on_sim_period(synthetic_data, battery, tm
     ok = Simulator(StorageAgent(GRUForecaster(leaky, allow_overlap=True), ThresholdBidder()),
                    synthetic_data, battery, sim_cfg(synthetic_data, tmp_path))
     ok.run()
+
+
+def test_peak_weighted_mae():
+    from storage_agent.forecast.gru.train import PeakWeightedMAE, peak_weighted_mae
+    pred, y = torch.tensor([[0.0, 0.0, 0.0]]), torch.tensor([[1.0, 2.0, 5.0]])
+    # errors 1, 2, 5; weights 1, 1, 4 (only y=5 is a peak) -> (1 + 2 + 20) / 6
+    assert PeakWeightedMAE(3.0, 4.0)(pred, y).item() == pytest.approx(23 / 6)
+    assert PeakWeightedMAE(3.0, 1.0)(pred, y).item() == pytest.approx(8 / 3)  # ordinary MAE
+    assert peak_weighted_mae(pred.numpy(), y.numpy(), 3.0, 4.0) == pytest.approx(23 / 6)
+
+
+def test_peak_weighted_training_and_early_stopping(synthetic_data):
+    cfg = tiny_cfg(synthetic_data, epochs=3, peak_weight=5.0, val_start=str(synthetic_data.index[48 * 10]),
+                   patience=1, test_start=str(synthetic_data.index[48 * 14]),
+                   test_end=str(synthetic_data.index[-1]))
+    t = train_gru(synthetic_data, cfg, log=lambda m: None)
+    assert {"train_wmae", "val_mae", "val_wmae"} <= set(t.history[0])
+    # Threshold fit on the fitting rows only.
+    thr = synthetic_data.loc[:cfg.fit_end, "price"].quantile(0.9)
+    assert t.metrics["test"]["peak_threshold"] == pytest.approx(thr)
+    assert set(t.metrics["test"]["peak_mae"]) == {"gru", "lag_1d", "lag_7d"}

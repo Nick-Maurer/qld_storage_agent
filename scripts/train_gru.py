@@ -7,6 +7,10 @@ Examples:
     # Reproduce the notebook: train on FY22-24, report FY24-25 test MAE
     python scripts/train_gru.py
 
+    # Peak-weighted MAE as in gated_recurrent_unit_forecasting_peak_weighted.ipynb
+    python scripts/train_gru.py --num-layers 3 --peak-weight 5 --val-start "2024-01-01 00:30" \\
+        --patience 5 --no-promote --tag peak5
+
     # Tune with a held-out validation window and early stopping, without deploying
     python scripts/train_gru.py --val-start "2024-01-01 00:30" --patience 5 \\
         --hidden-size 128 --no-promote --tag h128
@@ -39,6 +43,10 @@ def main(argv=None):
     p.add_argument("--batch-size", type=int, default=d.batch_size)
     p.add_argument("--seed", type=int, default=d.seed)
     p.add_argument("--patience", type=int, help="early-stopping patience (needs --val-start)")
+    p.add_argument("--peak-weight", type=float, default=d.peak_weight,
+                   help="weight on errors at peak prices (1 = ordinary MAE; notebook uses 5)")
+    p.add_argument("--peak-quantile", type=float, default=d.peak_quantile,
+                   help="training-price quantile that defines a peak")
     p.add_argument("--device", default=d.device, help="cpu, cuda or mps")
     p.add_argument("--train-start", default=d.train_start)
     p.add_argument("--train-end", default=d.train_end)
@@ -55,7 +63,8 @@ def main(argv=None):
     cfg = GRUConfig(
         hidden_size=a.hidden_size, num_layers=a.num_layers, dropout=a.dropout, lags=tuple(a.lags),
         horizon=a.horizon, lr=a.lr, epochs=a.epochs, batch_size=a.batch_size, seed=a.seed,
-        patience=a.patience, device=a.device, train_start=a.train_start, train_end=a.train_end,
+        patience=a.patience, peak_weight=a.peak_weight, peak_quantile=a.peak_quantile,
+        device=a.device, train_start=a.train_start, train_end=a.train_end,
         val_start=a.val_start, test_start=None if a.no_test else a.test_start,
         test_end=None if a.no_test else a.test_end, notes=a.notes,
     )

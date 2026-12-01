@@ -50,7 +50,11 @@ class GRUConfig:
     epochs: int = 30
     batch_size: int = 64
     seed: int = 42
-    patience: Optional[int] = None   # early stopping on validation MAE (needs val_start)
+    patience: Optional[int] = None   # early stopping on validation loss (needs val_start)
+    # Peak-weighted MAE (gated_recurrent_unit_forecasting_peak_weighted.ipynb): errors on target
+    # prices >= the peak_quantile of training prices get peak_weight; 1.0 is ordinary MAE.
+    peak_weight: float = 1.0
+    peak_quantile: float = 0.90
     device: str = "cpu"
     # Data windows (inclusive, period-ending timestamps)
     train_start: str = "2022-07-01 00:30"
@@ -68,6 +72,10 @@ class GRUConfig:
     @property
     def spec(self) -> FeatureSpec:
         return FeatureSpec(lags=self.lags, horizon=self.horizon)
+
+    def peak_threshold(self, data: pd.DataFrame) -> float:
+        """Peak price threshold ($/MWh), fit on the fitting rows only."""
+        return float(data.loc[pd.Timestamp(self.train_start):self.fit_end, "price"].quantile(self.peak_quantile))
 
     @property
     def fit_end(self) -> pd.Timestamp:
@@ -95,6 +103,23 @@ class TrainedGRU:
         return self.config.spec
 
 
+class PeakWeightedMAE(nn.Module):
+    """Sum of weighted absolute errors / sum of weights; targets >= threshold get peak_weight."""
+
+    def __init__(self, threshold: float, peak_weight: float):
+        super().__init__()
+        self.threshold, self.peak_weight = threshold, peak_weight
+
+    def forward(self, predictions: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        weights = torch.where(targets >= self.threshold, self.peak_weight, 1.0)
+        return (weights * (predictions - targets).abs()).sum() / weights.sum()
+
+
+def peak_weighted_mae(forecast: np.ndarray, actual: np.ndarray, threshold: float, weight: float) -> float:
+    w = np.where(actual >= threshold, weight, 1.0)
+    return float((w * np.abs(forecast - actual)).sum() / w.sum())
+
+
 def make_model(cfg: GRUConfig) -> PriceGRU:
     torch.manual_seed(cfg.seed)
     return PriceGRU(cfg.spec.input_size, cfg.hidden_size, cfg.num_layers, cfg.dropout).to(cfg.device)
@@ -112,8 +137,10 @@ def predict_prices(model: PriceGRU, ds: WindowDataset, positions: np.ndarray, sc
 
 
 def evaluate(model: PriceGRU, ds: WindowDataset, positions: np.ndarray, scaler: Scaler,
-             data: pd.DataFrame, device: str = "cpu") -> dict:
-    """MAE of the GRU and of 1-day / 7-day price-lag benchmarks over these origins."""
+             data: pd.DataFrame, device: str = "cpu", peak_threshold: Optional[float] = None) -> dict:
+    """MAE of the GRU and of 1-day / 7-day price-lag benchmarks over these origins.
+
+    With peak_threshold, also MAE and bias on target prices at or above it."""
     if len(positions) == 0:
         return {}
     rows = ds.target_rows(positions)
@@ -125,13 +152,19 @@ def evaluate(model: PriceGRU, ds: WindowDataset, positions: np.ndarray, scaler: 
         "lag_7d": prices[rows - 336],
     }
     errors = {k: np.abs(v - actual) for k, v in forecasts.items()}
-    return {
+    out = {
         "n_origins": int(len(positions)),
         "start": str(ds.index[positions[0]]),
         "end": str(ds.index[rows[-1, -1]]),
         "mae": {k: float(e.mean()) for k, e in errors.items()},
         "mae_by_lead": {k: [float(x) for x in e.mean(axis=0)] for k, e in errors.items()},
     }
+    if peak_threshold is not None:
+        peak = actual >= peak_threshold
+        out["peak_threshold"] = peak_threshold
+        out["peak_mae"] = {k: float(e[peak].mean()) for k, e in errors.items()}
+        out["peak_bias"] = {k: float((v - actual)[peak].mean()) for k, v in forecasts.items()}
+    return out
 
 
 def train_gru(data: pd.DataFrame, cfg: GRUConfig,
@@ -151,15 +184,22 @@ def train_gru(data: pd.DataFrame, cfg: GRUConfig,
 
     model = make_model(cfg)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr)
-    criterion = nn.L1Loss()
-    rng = np.random.default_rng(cfg.seed)
     price_scale = scaler.scale["price"]
+    threshold = cfg.peak_threshold(data)
+    peak = cfg.peak_weight != 1.0
+    if peak:
+        criterion = PeakWeightedMAE((threshold - scaler.mean["price"]) / price_scale, cfg.peak_weight)
+        log(f"Peak-weighted MAE: weight {cfg.peak_weight:g} on prices >= {threshold:.2f} $/MWh "
+            f"(q{cfg.peak_quantile:g} of training prices)")
+    else:
+        criterion = nn.L1Loss()
+    rng = np.random.default_rng(cfg.seed)
 
     history, best_val, best_state, bad_epochs = [], np.inf, None, 0
     for epoch in range(1, cfg.epochs + 1):
         t0 = time.perf_counter()
         model.train()
-        err_sum, count = 0.0, 0
+        err_sum, count = 0.0, 0  # training loss in $/MWh (weighted MAE if peak-weighted)
         for x, y in ds.iter_batches(train_pos[rng.permutation(len(train_pos))], cfg.batch_size):
             x, y = torch.from_numpy(x).to(cfg.device), torch.from_numpy(y).to(cfg.device)
             optimizer.zero_grad()
@@ -168,19 +208,24 @@ def train_gru(data: pd.DataFrame, cfg: GRUConfig,
             optimizer.step()
             err_sum += loss.item() * y.numel()
             count += y.numel()
-        train_mae = err_sum / count * price_scale
-        if not np.isfinite(train_mae):
-            raise FloatingPointError(f"Non-finite training MAE at epoch {epoch}")
+        train_loss = err_sum / count * price_scale
+        if not np.isfinite(train_loss):
+            raise FloatingPointError(f"Non-finite training loss at epoch {epoch}")
 
-        row = {"epoch": epoch, "train_mae": train_mae, "seconds": time.perf_counter() - t0}
-        msg = f"Epoch {epoch:02d} | train MAE {train_mae:7.2f}"
+        key = "train_wmae" if peak else "train_mae"
+        row = {"epoch": epoch, key: train_loss, "seconds": time.perf_counter() - t0}
+        msg = f"Epoch {epoch:02d} | {key.replace('_', ' ')} {train_loss:7.2f}"
         if len(val_pos):
-            val_mae = float(np.abs(predict_prices(model, ds, val_pos, scaler, device=cfg.device)
-                                   - data["price"].to_numpy()[ds.target_rows(val_pos)]).mean())
-            row["val_mae"] = val_mae
-            msg += f" | val MAE {val_mae:7.2f}"
-            if val_mae < best_val:
-                best_val, best_state, bad_epochs = val_mae, copy.deepcopy(model.state_dict()), 0
+            fc = predict_prices(model, ds, val_pos, scaler, device=cfg.device)
+            actual = data["price"].to_numpy()[ds.target_rows(val_pos)]
+            row["val_mae"] = float(np.abs(fc - actual).mean())
+            msg += f" | val MAE {row['val_mae']:7.2f}"
+            val_loss = row["val_mae"]  # early stopping uses the training objective
+            if peak:
+                val_loss = row["val_wmae"] = peak_weighted_mae(fc, actual, threshold, cfg.peak_weight)
+                msg += f" | val wMAE {val_loss:7.2f}"
+            if val_loss < best_val:
+                best_val, best_state, bad_epochs = val_loss, copy.deepcopy(model.state_dict()), 0
             else:
                 bad_epochs += 1
         history.append(row)
@@ -191,15 +236,15 @@ def train_gru(data: pd.DataFrame, cfg: GRUConfig,
 
     if best_state is not None and cfg.patience is not None:
         model.load_state_dict(best_state)
-        log(f"Restored best validation epoch (val MAE {best_val:.2f})")
+        log(f"Restored best validation epoch (val loss {best_val:.2f})")
 
     metrics = {}
     if len(val_pos):
-        metrics["val"] = evaluate(model, ds, val_pos, scaler, data, cfg.device)
+        metrics["val"] = evaluate(model, ds, val_pos, scaler, data, cfg.device, threshold)
     if cfg.test_start and cfg.test_end:
         test_pos = ds.origins(cfg.test_start, cfg.test_end)
         if len(test_pos):
-            metrics["test"] = evaluate(model, ds, test_pos, scaler, data, cfg.device)
+            metrics["test"] = evaluate(model, ds, test_pos, scaler, data, cfg.device, threshold)
     for split, m in metrics.items():
         log(f"{split} MAE: " + ", ".join(f"{k} {v:.2f}" for k, v in m["mae"].items()))
     return TrainedGRU(model.cpu(), scaler, cfg, history, metrics)
