@@ -1,12 +1,12 @@
 """Fig (a): the value of the forecasting module. Cumulative FY2024-25 energy-market revenue of a
 new 100 MW / 200 MWh battery in QLD, as a price taker on the actual 30-min QLD prices.
 
-Both strategies use the same value-to-go DP bidder, so only the forecast changes:
-  Our forecast     deployed GRU (models/gru/LATEST) + DP bidder
-  Seasonal naive   yesterday's prices + DP bidder
+All three use the same value-to-go DP bidder, so only the forecast changes:
+  Perfect foresight   oracle forecast (the true prices over a 48-h horizon) + DP bidder; the
+                      ceiling for any forecaster (a full-year DP gives the same revenue to 0.001%)
+  Our forecast        deployed GRU (models/gru/LATEST) + DP bidder
+  Seasonal naive      yesterday's prices + DP bidder
 
-Perfect foresight (oracle forecast, i.e. the true prices over a 48-h horizon, + the same bidder) is
-not plotted; it is run as the ceiling for the printed table (and is read by plot_day_operations.py).
 All runs start at 50% SoC. Simulations are cached in outputs/entrant100__*/ (pass --rerun to redo).
 
 Usage:
@@ -39,8 +39,9 @@ BATTERY = BatteryConfig(p_max=100.0, e_max=200.0)
 PREFIX = "entrant100"
 
 ORACLE, OURS, NAIVE = "Perfect foresight", "Our forecast (GRU)", "Seasonal naive"
-# Categorical slots of the reference palette.
+# Categorical slots of the reference palette; the perfect-foresight bound is neutral.
 STYLE = {
+    ORACLE: dict(color="#666666", lw=1.4, ls=(0, (4, 2))),
     OURS:  dict(color="#257de0", lw=2.0, ls="-"),
     NAIVE: dict(color="#00b894", lw=1.6, ls="-"),
 }
@@ -87,7 +88,7 @@ def main(argv=None):
         OURS: simulate("gru__value_dp", dp_agent(GRUForecaster.from_registry), data, a.rerun),
         NAIVE: simulate("seasonal_naive__value_dp", dp_agent(lambda: SeasonalNaive(lag=48)), data, a.rerun),
     }
-    cumulative = {k: revenue[k].cumsum() / 1e6 for k in (OURS, NAIVE)}
+    cumulative = {k: revenue[k].cumsum() / 1e6 for k in (ORACLE, OURS, NAIVE)}
 
     fig, ax = plt.subplots(figsize=(6.5, 3.6), layout="constrained")
     for name, c in cumulative.items():
