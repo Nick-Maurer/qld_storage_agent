@@ -1,5 +1,8 @@
 numpy
 pandas>=2.0
+scipy>=1.9
 pyarrow
 cvxpy
 pytest
+torch
+gurobipy  # optional: --bidder value_gurobi (needs a license)

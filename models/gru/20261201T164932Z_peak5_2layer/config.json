@@ -1,0 +1,88 @@
+{
+  "model": "gru",
+  "version": "20261201T164932Z_peak5_2layer",
+  "created_at": "2026-12-01T16:49:32.878431+00:00",
+  "git_commit": "1c16ee5c99e6ffe7969c6c67b0a1aa2209be6d6f",
+  "torch_version": "2.15.0",
+  "python_version": "3.12.9",
+  "trained_through": "2024-07-01 00:00:00",
+  "gru_config": {
+    "hidden_size": 64,
+    "num_layers": 2,
+    "dropout": 0.1,
+    "lags": [
+      48,
+      96,
+      336,
+      672
+    ],
+    "horizon": 48,
+    "lr": 0.001,
+    "epochs": 30,
+    "batch_size": 64,
+    "seed": 42,
+    "patience": 5,
+    "peak_weight": 5.0,
+    "peak_quantile": 0.9,
+    "device": "cpu",
+    "train_start": "2022-07-01 00:30",
+    "train_end": "2024-07-01 00:00",
+    "val_start": "2024-01-01 00:30",
+    "test_start": "2024-07-01 00:30",
+    "test_end": "2025-07-01 00:00",
+    "notes": ""
+  },
+  "feature_spec": {
+    "lags": [
+      48,
+      96,
+      336,
+      672
+    ],
+    "horizon": 48,
+    "series": [
+      "price",
+      "demand",
+      "wind",
+      "solar"
+    ]
+  },
+  "feature_names": [
+    "price_lag48",
+    "demand_lag48",
+    "wind_lag48",
+    "solar_lag48",
+    "price_lag96",
+    "demand_lag96",
+    "wind_lag96",
+    "solar_lag96",
+    "price_lag336",
+    "demand_lag336",
+    "wind_lag336",
+    "solar_lag336",
+    "price_lag672",
+    "demand_lag672",
+    "wind_lag672",
+    "solar_lag672",
+    "daily_sin",
+    "daily_cos",
+    "weekly_sin",
+    "weekly_cos",
+    "annual_sin",
+    "annual_cos"
+  ],
+  "scaler": {
+    "mean": {
+      "price": 118.6679647996357,
+      "demand": 5957.450184805707,
+      "wind": 277.93425307377055,
+      "solar": 682.5909831132362
+    },
+    "scale": {
+      "price": 256.9280036291541,
+      "demand": 1028.4720201374505,
+      "wind": 176.56179302233184,
+      "solar": 843.8701940809659
+    }
+  }
+}

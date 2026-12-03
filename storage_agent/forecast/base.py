@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Optional
 
 import pandas as pd
 
@@ -23,6 +24,7 @@ class Forecaster(ABC):
     """
 
     name: str = "forecaster"
+    max_horizon: Optional[int] = None  # longest horizon this forecaster can produce (None = any)
 
     def fit(self, train_df: pd.DataFrame) -> None:
         """Fit on the training window. Baselines do not need this."""
