@@ -7,7 +7,7 @@ from torch import nn
 
 
 class PriceGRU(nn.Module):
-    def __init__(self, input_size: int, hidden_size: int = 64, num_layers: int = 2, dropout: float = 0.1):
+    def __init__(self, input_size: int, hidden_size: int = 64, num_layers: int = 3, dropout: float = 0.1):
         super().__init__()
         self.gru = nn.GRU(
             input_size=input_size,
