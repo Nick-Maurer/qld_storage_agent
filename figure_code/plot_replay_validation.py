@@ -1,7 +1,8 @@
 """Diagnostic figures for the merit-order replay: cleared prices with the actual bids vs AEMO's
 actual 5-min QLD prices (results from scripts/replay_merit_order.py).
 
-Saves to figures/replay_validation/:
+Saves the report figure to figures/replay_validation_FY2024-25 (a typical week, actual vs replay),
+and diagnostics to figures/replay_validation/:
   replay_weeks           a typical week and the worst week, actual vs replay
   replay_scatter         replay vs actual price for every interval (hexbin density)
   replay_error_patterns  error by time of day, and by actual price band
@@ -171,8 +172,28 @@ def duration_monthly(r):
     save(fig, "replay_duration_monthly")
 
 
+def summary(r):
+    """Report figure: a typical week, actual vs replay prices. Saved to figures/."""
+    fig, ax = plt.subplots(figsize=(6.5, 2.8), layout="constrained")
+    w = r.loc[pd.Timestamp(TYPICAL_WEEK):pd.Timestamp(TYPICAL_WEEK) + pd.Timedelta("7D")]
+    ax.step(w.index, w.price_actual, where="pre", color=C["actual"], lw=0.9, label="Actual (AEMO)")
+    ax.step(w.index, w.price_sim, where="pre", color=C["replay"], lw=0.9, label="Replay (actual bids)")
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(money))
+    ax.set_ylabel("Price ($/MWh)")
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d %b"))
+    ax.set_xlim(w.index[0], w.index[-1])
+    ax.legend(loc="upper right", frameon=False, ncol=2)
+
+    for ext in ("pdf", "png"):
+        fig.savefig(ROOT / "figures" / f"replay_validation_FY2024-25.{ext}", bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved {ROOT / 'figures' / 'replay_validation_FY2024-25'}.png")
+
+
 def main():
     r = pd.read_parquet(RESULTS).set_index("timestep")
+    summary(r)
     weeks(r)
     scatter(r)
     error_patterns(r)
