@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from storage_agent.merit_order import DATA_DIR, QLDMeritOrder  # noqa: E402
 
-ACTUAL_PRICES = DATA_DIR / "Bouldercombe_FY2024-25_5min.csv"   # carries QLD1 5-min RRP ('rrp')
+ACTUAL_PRICES = DATA_DIR / "QLD_price_5min_FY2024-25.csv"   # AEMO QLD1 5-min RRP ('rrp')
 BANDS = [-np.inf, 0, 100, 300, 1000, np.inf]
 BAND_LABELS = ["< $0", "$0-100", "$100-300", "$300-1000", "> $1000"]
 

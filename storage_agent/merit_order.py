@@ -15,8 +15,8 @@ exactly, which is the balance used here. Ignored: network and interconnector lim
 are fixed at history), ramp rates, unit commitment, FCAS co-optimisation, other participants'
 reactions.
 
-Bids and inputs come from the files built by ../storage_agent/data/build_scripts
-(build_qld_bids_fy2425.py, build_qld_regionsum_fy2425.py, build_qld_dataset_scada.py).
+Bids and inputs are read from data/merit_order/ (AEMO FY2024-25 QLD bids, regional totals, loss
+factors, semi-scheduled availability), downloaded from AEMO's public NEMWeb archive with NEMOSIS.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import pandas as pd
 
 from .config import MARKET_CAP, MARKET_FLOOR
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "storage_agent" / "data" / "other_data"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "merit_order"
 NB = 10
 PB = [f"PRICEBAND{i}" for i in range(1, NB + 1)]
 BA = [f"BANDAVAIL{i}" for i in range(1, NB + 1)]
